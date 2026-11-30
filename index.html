@@ -117,12 +117,12 @@ const DEMO = params.get('demo') === '1';
 const demoData = () => ({list: {title: 'My 30th birthday', occasion: 'birthday', emoji: '🎂', owner_name: 'Anna', badge: true,
   event_date: new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10)},
   items: [
-    {id: 'a', title: 'Instant film camera', price: 79, currency: 'USD', priority: 1, image_url: 'https://picsum.photos/seed/hintcam/600/600', url: 'https://example.com', reserved: false},
-    {id: 'b', title: 'Wireless headphones', price: 199, currency: 'USD', priority: 0, image_url: 'https://picsum.photos/seed/hintphones/600/600', url: 'https://example.com', reserved: true},
-    {id: 'c', title: 'Ceramic pour-over set', price: 42, currency: 'USD', priority: 0, image_url: 'https://picsum.photos/seed/hintcoffee/600/600', url: 'https://example.com', reserved: false, mine: true},
-    {id: 'd', title: 'Weekend trip voucher', price: 250, currency: 'USD', priority: 1, image_url: 'https://picsum.photos/seed/hinttrip/600/600', url: 'https://example.com', reserved: false},
-    {id: 'e', title: 'Vinyl record', price: 29, currency: 'USD', priority: 0, image_url: 'https://picsum.photos/seed/hintvinyl/600/600', url: 'https://example.com', reserved: false},
-    {id: 'f', title: 'Linen bedding', price: 120, currency: 'USD', priority: 0, image_url: 'https://picsum.photos/seed/hintlinen/600/600', url: 'https://example.com', reserved: true}]});
+    {id: 'a', title: 'Instant film camera', price: 79, currency: 'USD', priority: 1, image_url: 'https://numkms.github.io/hintly-web/demo/camera.jpg', url: 'https://example.com', reserved: false},
+    {id: 'b', title: 'Wireless headphones', price: 199, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/headphones.jpg', url: 'https://example.com', reserved: true},
+    {id: 'c', title: 'Ceramic pour-over set', price: 42, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/coffee.jpg', url: 'https://example.com', reserved: false, mine: true},
+    {id: 'd', title: 'Weekend trip voucher', price: 250, currency: 'USD', priority: 1, image_url: 'https://numkms.github.io/hintly-web/demo/trip.jpg', url: 'https://example.com', reserved: false},
+    {id: 'e', title: 'Vinyl record', price: 29, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/vinyl.jpg', url: 'https://example.com', reserved: false},
+    {id: 'f', title: 'Linen bedding', price: 120, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/bedding.jpg', url: 'https://example.com', reserved: true}]});
 
 async function load() {
   if (DEMO) { data = demoData(); return render(); }
