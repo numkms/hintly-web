@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hintly — wishlist</title>
+<meta name="description" content="Open the wishlist and reserve a gift — no app or sign-up needed.">
+<meta property="og:title" content="🎁 A wishlist for you">
+<meta property="og:description" content="Pick a gift and reserve it so nobody doubles up. No app or sign-up needed.">
+<meta property="og:image" content="https://numkms.github.io/hintly-web/og.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--coral:#ff6b61;--soft:#fff0eb;--ink:#29202f;--muted:#7a6f7f;--card:#fff;--ok:#2fb36b}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;background:var(--soft);color:var(--ink)}
+main{max-width:760px;margin:0 auto;padding:24px 16px 120px}
+header{text-align:center;padding:12px 0 20px}
+.emoji{font-size:64px;line-height:1}
+h1{font-size:28px;margin:10px 0 4px}
+.sub{color:var(--muted)}
+.count{display:inline-block;margin-top:10px;background:var(--coral);color:#fff;font-weight:700;padding:6px 14px;border-radius:999px}
+.hint{background:#fff;border-radius:16px;padding:12px 14px;margin:0 0 18px;color:var(--muted);font-size:14px;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.item{background:var(--card);border-radius:18px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 3px 10px rgba(0,0,0,.04)}
+.item.reserved{opacity:.55}
+.item.mine{opacity:1;outline:2px solid var(--ok)}
+.pic{aspect-ratio:1;border-radius:14px;background:var(--soft) center/cover no-repeat;position:relative;display:flex;align-items:center;justify-content:center;font-size:36px}
+.want{position:absolute;top:6px;right:6px;background:var(--coral);color:#fff;border-radius:999px;font-size:12px;font-weight:800;padding:3px 8px}
+.t{font-weight:600;font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.p{color:var(--muted);font-size:14px}
+.note{color:var(--muted);font-size:13px}
+.row{display:flex;gap:6px;margin-top:auto}
+button,.btn{flex:1;border:0;border-radius:12px;padding:10px 8px;font:600 14px inherit;cursor:pointer;text-align:center;text-decoration:none}
+.go{background:var(--soft);color:var(--ink)}
+.res{background:var(--coral);color:#fff}
+.undo{background:var(--ok);color:#fff}
+.dis{background:#eee;color:#999;cursor:default}
+.empty,.err{text-align:center;color:var(--muted);padding:60px 0}
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:28px}
+footer a{color:var(--muted)}
+.badge{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#fff;border-radius:999px;padding:10px 18px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.12);text-decoration:none;color:var(--ink);white-space:nowrap}
+dialog{border:0;border-radius:20px;padding:20px;width:min(92vw,360px)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog input{width:100%;padding:12px;border-radius:12px;border:1px solid #ddd;font:16px inherit;margin:12px 0}
+.landing{text-align:center;padding:80px 0}
+.landing h1{font-size:40px}
+@media (prefers-color-scheme:dark){:root{--soft:#1d171f;--ink:#f4eef6;--muted:#a99eae;--card:#2a222d}.hint,.badge,dialog{background:#2a222d;color:var(--ink)}.go{background:#3a3040;color:var(--ink)}dialog input{background:#1d171f;color:var(--ink);border-color:#444}}
+</style>
+</head>
+<body>
+<main id="app"><div class="empty">Loading…</div></main>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <b id="dlgTitle">Reserve this gift?</b>
+    <div class="sub" style="font-size:14px;margin-top:6px">Others will see it's taken. The list owner won't know who — it stays a surprise.</div>
+    <input id="nameInput" maxlength="40" placeholder="Your name (only you and other guests see it)" autocomplete="name" required>
+    <div class="row"><button value="cancel" class="go" formnovalidate>Cancel</button><button value="ok" class="res" id="dlgOk">Reserve</button></div>
+  </form>
+</dialog>
+
+<script src="config.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const slug = params.get('l');
+const token = localStorage.hintlyToken || (localStorage.hintlyToken = (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()).replace(/-/g,''));
+const t = (en, ru) => (navigator.language || 'en').startsWith('ru') ? ru : en;
+
+async function rpc(fn, body) {
+  const r = await fetch(`${HINTLY.supabaseUrl}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: {'apikey': HINTLY.anonKey, 'Authorization': `Bearer ${HINTLY.anonKey}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+function affiliate(url) {
+  try {
+    const u = new URL(url);
+    if (HINTLY.amazonTag && /(^|\.)amazon\./i.test(u.hostname)) u.searchParams.set('tag', HINTLY.amazonTag);
+    return u.toString();
+  } catch { return url; }
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function money(p, cur) {
+  if (p == null) return '';
+  try { return new Intl.NumberFormat(navigator.language, {style:'currency', currency: cur || 'USD', maximumFractionDigits: p % 1 ? 2 : 0}).format(p); }
+  catch { return p + (cur ? ' ' + cur : ''); }
+}
+function daysLeft(dateStr, occasion) {
+  if (!dateStr) return null;
+  const today = new Date(); today.setHours(0,0,0,0);
+  let d = new Date(dateStr + 'T00:00:00');
+  if (occasion === 'birthday' || occasion === 'holiday') while (d < today) d.setFullYear(d.getFullYear() + 1);
+  const n = Math.round((d - today) / 86400000);
+  return n >= 0 ? n : null;
+}
+
+function landing() {
+  document.title = 'Hintly — wishlists friends can reserve';
+  $('#app').innerHTML = `<div class="landing"><div class="emoji">🎁</div><h1>Hintly</h1>
+    <p class="sub">${t('Save gifts from any store, share one link — friends reserve presents secretly, no app needed.',
+      'Сохраняй подарки из любого магазина, делись одной ссылкой — друзья тайно бронируют, без приложения.')}</p>
+    <p><a class="btn res" style="display:inline-block;padding:14px 24px" href="${HINTLY.appStoreUrl}">${t('Get Hintly for iPhone','Скачать Hintly для iPhone')}</a></p>
+    <footer><a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></footer></div>`;
+}
+
+let data;
+async function load() {
+  if (!slug) return landing();
+  try {
+    data = await rpc('get_public_list', {p_slug: slug, p_token: token});
+  } catch (e) {
+    $('#app').innerHTML = `<div class="err">${t("Couldn't load the wishlist. Check your connection and try again.", 'Не удалось загрузить вишлист. Проверьте интернет и попробуйте ещё раз.')}</div>`;
+    return;
+  }
+  if (!data) {
+    $('#app').innerHTML = `<div class="err">${t('This wishlist no longer exists.', 'Этого вишлиста больше нет.')}</div>`;
+    return;
+  }
+  render();
+}
+
+function render() {
+  const L = data.list, items = data.items;
+  const who = L.owner_name ? esc(L.owner_name) : '';
+  document.title = `${L.emoji} ${L.title}`;
+  const left = daysLeft(L.event_date, L.occasion);
+  const free = items.filter(i => !i.reserved).length;
+  const head = `<header><div class="emoji">${esc(L.emoji)}</div><h1>${esc(L.title)}</h1>
+    <div class="sub">${who ? t(`${who}'s wishlist`, `Вишлист: ${who}`) : ''}${left != null ? (who ? ' · ' : '') + (left === 0 ? t('today! 🎉','сегодня! 🎉') : t(`in ${left} days`, `через ${left} дн.`)) : ''}</div>
+    <div class="count">${t(`${free} of ${items.length} gifts still free`, `Свободно ${free} из ${items.length}`)}</div></header>
+    <div class="hint">${t('Tap “Reserve” on the gift you\'ll bring. The owner won\'t see who reserved what.',
+      'Нажмите «Забронировать» на подарке, который подарите. Владелец не увидит, кто что выбрал.')}</div>`;
+  const cards = items.map(i => {
+    const cls = i.mine ? 'item mine' : i.reserved ? 'item reserved' : 'item';
+    const img = i.image_url ? encodeURI(i.image_url).replace(/['"()\\]/g, c => '%' + c.charCodeAt(0).toString(16)) : '';
+    const pic = img ? `style="background-image:url('${img}')"` : '';
+    const action = i.mine
+      ? `<button class="undo" onclick="undo('${i.id}')">${t('✓ Yours · undo','✓ Ваш · отменить')}</button>`
+      : i.reserved ? `<button class="dis" disabled>${t('Reserved','Забронировано')}</button>`
+      : `<button class="res" onclick="reserve('${i.id}')">${t('Reserve','Забронировать')}</button>`;
+    const go = i.url ? `<a class="btn go" href="${esc(affiliate(i.url))}" target="_blank" rel="noopener sponsored">${t('View','Открыть')}</a>` : '';
+    return `<div class="${cls}"><div class="pic" ${pic}>${i.image_url ? '' : '🎁'}${i.priority > 0 ? `<span class="want">♥ ${t('really wants','очень хочет')}</span>` : ''}</div>
+      <div class="t">${esc(i.title)}</div>${i.price != null ? `<div class="p">${money(i.price, i.currency)}</div>` : ''}
+      ${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}<div class="row">${go}${action}</div></div>`;
+  }).join('');
+  const disclosure = HINTLY.amazonTag ? `<div>${t('As an Amazon Associate Hintly earns from qualifying purchases.','Hintly может получать комиссию с покупок по ссылкам.')}</div>` : '';
+  $('#app').innerHTML = head + (items.length ? `<div class="grid">${cards}</div>` : `<div class="empty">${t('No wishes yet — check back soon.','Желаний пока нет — загляните позже.')}</div>`)
+    + `<footer>${disclosure}<a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></footer>`
+    + (L.badge ? `<a class="badge" href="${HINTLY.appStoreUrl}">🎁 ${t('Make your own wishlist — Hintly','Сделай свой вишлист — Hintly')}</a>` : '');
+}
+
+function reserve(id) {
+  const dlg = $('#dlg');
+  $('#dlgTitle').textContent = t('Reserve this gift?','Забронировать подарок?');
+  $('#dlgOk').textContent = t('Reserve','Забронировать');
+  $('#nameInput').value = localStorage.hintlyName || '';
+  dlg.onclose = async () => {
+    if (dlg.returnValue !== 'ok') return;
+    const name = $('#nameInput').value.trim();
+    if (!name) return;
+    localStorage.hintlyName = name;
+    try {
+      const ok = await rpc('reserve_item', {p_item: id, p_name: name, p_token: token});
+      if (!ok) alertMsg(t('Someone just reserved this one. Pick another gift 🙂', 'Кто-то только что забронировал этот подарок. Выберите другой 🙂'));
+    } catch { alertMsg(t('Something went wrong. Try again.', 'Что-то пошло не так. Попробуйте ещё раз.')); }
+    load();
+  };
+  dlg.showModal();
+}
+
+async function undo(id) {
+  try { await rpc('unreserve_item', {p_item: id, p_token: token}); } catch {}
+  load();
+}
+
+function alertMsg(m) {
+  const d = document.createElement('div'); d.className = 'hint'; d.textContent = m;
+  $('#app').prepend(d); setTimeout(() => d.remove(), 4000);
+}
+
+load();
+</script>
+</body>
+</html>
