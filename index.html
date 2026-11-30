@@ -67,6 +67,14 @@ dialog input{width:100%;padding:12px;border-radius:12px;border:1px solid #ddd;fo
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const slug = params.get('l');
+// Owner preview: the app opens ?l=<slug>&o=<owner_key>. Remember the key for this slug and drop it from the
+// address bar, so later visits via the plain shared link also hide reservations from the owner.
+if (slug && params.get('o')) {
+  localStorage['hintlyOwner:' + slug] = params.get('o');
+  params.delete('o');
+  history.replaceState(null, '', location.pathname + '?' + params.toString());
+}
+const ownerKey = slug ? localStorage['hintlyOwner:' + slug] || null : null;
 const token = localStorage.hintlyToken || (localStorage.hintlyToken = (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()).replace(/-/g,''));
 const t = (en, ru) => (navigator.language || 'en').startsWith('ru') ? ru : en;
 
@@ -128,7 +136,7 @@ async function load() {
   if (DEMO) { data = demoData(); return render(); }
   if (!slug) return landing();
   try {
-    data = await rpc('get_public_list', {p_slug: slug, p_token: token});
+    data = await rpc('get_public_list', {p_slug: slug, p_token: token, p_owner_key: ownerKey});
   } catch (e) {
     $('#app').innerHTML = `<div class="err">${t("Couldn't load the wishlist. Check your connection and try again.", 'Не удалось загрузить вишлист. Проверьте интернет и попробуйте ещё раз.')}</div>`;
     return;
@@ -148,14 +156,19 @@ function render() {
   const free = items.filter(i => !i.reserved).length;
   const head = `<header><div class="emoji">${esc(L.emoji)}</div><h1>${esc(L.title)}</h1>
     <div class="sub">${who ? t(`${who}'s wishlist`, `Вишлист: ${who}`) : ''}${left != null ? (who ? ' · ' : '') + (left === 0 ? t('today! 🎉','сегодня! 🎉') : t(`in ${left} days`, `через ${left} дн.`)) : ''}</div>
-    <div class="count">${t(`${free} of ${items.length} gifts still free`, `Свободно ${free} из ${items.length}`)}</div></header>
-    <div class="hint">${t('Tap “Reserve” on the gift you\'ll bring. The owner won\'t see who reserved what.',
-      'Нажмите «Забронировать» на подарке, который подарите. Владелец не увидит, кто что выбрал.')}</div>`;
+    ${L.hidden ? '' : `<div class="count">${t(`${free} of ${items.length} gifts still free`, `Свободно ${free} из ${items.length}`)}</div>`}</header>
+    <div class="hint">${L.owner
+      ? (L.hidden ? t('This is your wishlist. Reservations are hidden so the surprise stays a surprise 🤫',
+                      'Это ваш вишлист. Брони скрыты, чтобы сюрприз остался сюрпризом 🤫')
+                  : t('This is your wishlist — this is how friends see it.', 'Это ваш вишлист — так его видят друзья.'))
+      : t('Tap “Reserve” on the gift you\'ll bring. The owner won\'t see who reserved what.',
+          'Нажмите «Забронировать» на подарке, который подарите. Владелец не увидит, кто что выбрал.')}</div>`;
   const cards = items.map(i => {
     const cls = i.mine ? 'item mine' : i.reserved ? 'item reserved' : 'item';
     const img = i.image_url ? encodeURI(i.image_url).replace(/['"()\\]/g, c => '%' + c.charCodeAt(0).toString(16)) : '';
     const pic = img ? `style="background-image:url('${img}')"` : '';
-    const action = i.mine
+    const action = L.owner ? (i.reserved ? `<button class="dis" disabled>${t('Reserved','Забронировано')}</button>` : '')
+      : i.mine
       ? `<button class="undo" onclick="undo('${i.id}')">${t('✓ Yours · undo','✓ Ваш · отменить')}</button>`
       : i.reserved ? `<button class="dis" disabled>${t('Reserved','Забронировано')}</button>`
       : `<button class="res" onclick="reserve('${i.id}')">${t('Reserve','Забронировать')}</button>`;
