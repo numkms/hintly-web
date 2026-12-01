@@ -88,23 +88,26 @@ async function rpc(fn, body) {
   return r.json();
 }
 
-// Remote config (Supabase table app_config) overrides config.js, so affiliate tags change without a deploy.
-async function loadRemoteConfig() {
+// Affiliate rules (Supabase table affiliate_rules, edited in the dashboard — no deploy needed).
+// A matching item link goes through the Edge Function `go`, which builds the partner link and logs the click.
+let RULES = [];
+async function loadRules() {
   try {
-    const r = await fetch(`${HINTLY.supabaseUrl}/rest/v1/app_config?select=key,value`,
+    const r = await fetch(`${HINTLY.supabaseUrl}/rest/v1/affiliate_rules?select=name,priority,hosts,kind,params,template,disclosure_en,disclosure_ru&order=priority.asc`,
       {headers: {'apikey': HINTLY.anonKey, 'Authorization': `Bearer ${HINTLY.anonKey}`}});
-    if (!r.ok) return;
-    const cfg = Object.fromEntries((await r.json()).map(x => [x.key, x.value]));
-    if (cfg.amazon_tag) HINTLY.amazonTag = cfg.amazon_tag;
+    if (r.ok) RULES = await r.json();
   } catch {}
 }
-
-function affiliate(url) {
+const filled = p => Object.values(p || {}).some(v => v != null && String(v).trim() !== '');
+function ruleFor(url) {
   try {
-    const u = new URL(url);
-    if (HINTLY.amazonTag && /(^|\.)amazon\./i.test(u.hostname)) u.searchParams.set('tag', HINTLY.amazonTag);
-    return u.toString();
-  } catch { return url; }
+    const host = new URL(url).hostname.toLowerCase();
+    return RULES.find(r => (r.hosts || []).some(h => (h = h.toLowerCase().trim()) && (host === h || host.endsWith('.' + h)))
+      && (r.kind === 'template' ? (r.template || '').includes('{url}') : filled(r.params)));
+  } catch { return null; }
+}
+function affiliate(url) {
+  return ruleFor(url) ? `${HINTLY.supabaseUrl}/functions/v1/go?u=${encodeURIComponent(url)}&l=${encodeURIComponent(slug || '')}` : url;
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -149,7 +152,7 @@ async function load() {
   try {
     const [d] = await Promise.all([
       rpc('get_public_list', {p_slug: slug, p_token: token, p_owner_key: ownerKey}),
-      loadRemoteConfig()]);
+      loadRules()]);
     data = d;
   } catch (e) {
     $('#app').innerHTML = `<div class="err">${t("Couldn't load the wishlist. Check your connection and try again.", 'Не удалось загрузить вишлист. Проверьте интернет и попробуйте ещё раз.')}</div>`;
@@ -191,7 +194,8 @@ function render() {
       <div class="t">${esc(i.title)}</div>${i.price != null ? `<div class="p">${money(i.price, i.currency)}</div>` : ''}
       ${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}<div class="row">${go}${action}</div></div>`;
   }).join('');
-  const disclosure = HINTLY.amazonTag ? `<div>${t('As an Amazon Associate Hintly earns from qualifying purchases.','Hintly может получать комиссию с покупок по ссылкам.')}</div>` : '';
+  const used = [...new Set(items.map(i => i.url && ruleFor(i.url)).filter(Boolean))];
+  const disclosure = used.map(r => t(r.disclosure_en, r.disclosure_ru)).filter(Boolean).map(d => `<div>${esc(d)}</div>`).join('');
   $('#app').innerHTML = head + (items.length ? `<div class="grid">${cards}</div>` : `<div class="empty">${t('No wishes yet — check back soon.','Желаний пока нет — загляните позже.')}</div>`)
     + `<footer>${disclosure}<a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></footer>`
     + (L.badge ? `<a class="badge" href="${HINTLY.appStoreUrl}">🎁 ${t('Make your own wishlist — Hintly','Сделай свой вишлист — Hintly')}</a>` : '');
