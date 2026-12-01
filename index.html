@@ -16,25 +16,27 @@
 :root{--coral:#ff6b61;--soft:#fff0eb;--ink:#29202f;--muted:#7a6f7f;--card:#fff;--ok:#2fb36b}
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;background:var(--soft);color:var(--ink)}
-main{max-width:760px;margin:0 auto;padding:24px 16px 120px}
+main{max-width:760px;margin:0 auto;padding:24px 16px calc(40px + env(safe-area-inset-bottom))}
+@media (max-width:380px){main{padding-left:10px;padding-right:10px}.grid{gap:8px}h1{font-size:24px}}
 header{text-align:center;padding:12px 0 20px}
 .emoji{font-size:64px;line-height:1}
 h1{font-size:28px;margin:10px 0 4px}
 .sub{color:var(--muted)}
 .count{display:inline-block;margin-top:10px;background:var(--coral);color:#fff;font-weight:700;padding:6px 14px;border-radius:999px}
 .hint{background:#fff;border-radius:16px;padding:12px 14px;margin:0 0 18px;color:var(--muted);font-size:14px;text-align:center}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,calc(50% - 6px)),1fr));gap:12px}
 .item{background:var(--card);border-radius:18px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 3px 10px rgba(0,0,0,.04)}
 .item.reserved .pic{opacity:.5}
 .item.reserved .t,.item.reserved .p{color:var(--muted)}
 .item.mine{opacity:1;outline:2px solid var(--ok)}
 .pic{aspect-ratio:1;border-radius:14px;background:var(--soft) center/cover no-repeat;position:relative;display:flex;align-items:center;justify-content:center;font-size:36px}
 .want{position:absolute;top:6px;right:6px;background:var(--coral);color:#fff;border-radius:999px;font-size:12px;font-weight:800;padding:3px 8px}
-.t{font-weight:600;font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.t{font-weight:600;font-size:15px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .p{color:var(--muted);font-size:14px}
 .note{color:var(--muted);font-size:13px}
-.row{display:flex;gap:6px;margin-top:auto}
-button,.btn{flex:1;border:0;border-radius:12px;padding:10px 8px;font:600 14px inherit;cursor:pointer;text-align:center;text-decoration:none}
+.row{display:flex;flex-direction:column;gap:6px;margin-top:auto}
+.row.h{flex-direction:row}
+button,.btn{display:block;width:100%;border:0;border-radius:12px;padding:10px 8px;font-family:inherit;font-size:14px;font-weight:600;line-height:1.2;cursor:pointer;text-align:center;text-decoration:none;-webkit-appearance:none;appearance:none}
 .go{background:var(--soft);color:var(--ink)}
 .res{background:var(--coral);color:#fff}
 .undo{background:var(--ok);color:#fff}
@@ -42,10 +44,10 @@ button,.btn{flex:1;border:0;border-radius:12px;padding:10px 8px;font:600 14px in
 .empty,.err{text-align:center;color:var(--muted);padding:60px 0}
 footer{text-align:center;color:var(--muted);font-size:12px;margin-top:28px}
 footer a{color:var(--muted)}
-.badge{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#fff;border-radius:999px;padding:10px 18px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.12);text-decoration:none;color:var(--ink);white-space:nowrap}
+.badge{display:table;margin:20px auto 0;background:#fff;border-radius:999px;padding:10px 18px;font-weight:600;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.08);text-decoration:none;color:var(--ink);text-align:center}
 dialog{border:0;border-radius:20px;padding:20px;width:min(92vw,360px)}
 dialog::backdrop{background:rgba(0,0,0,.35)}
-dialog input{width:100%;padding:12px;border-radius:12px;border:1px solid #ddd;font:16px inherit;margin:12px 0}
+dialog input{width:100%;padding:12px;border-radius:12px;border:1px solid #ddd;font-size:16px;font-family:inherit;margin:12px 0}
 .landing{text-align:center;padding:80px 0}
 .by{font-size:13px;font-weight:600;color:var(--ok)}
 .derr{color:#d93b30;font-size:13px;min-height:0}
@@ -67,7 +69,7 @@ dialog input{margin:8px 0}
     <input id="nameInput" maxlength="40" autocomplete="nickname">
     <input id="passInput" type="password" maxlength="64" autocomplete="current-password">
     <div class="derr" id="dlgErr"></div>
-    <div class="row"><button type="button" class="go" id="dlgCancel"></button><button type="submit" class="res" id="dlgOk"></button></div>
+    <div class="row h"><button type="button" class="go" id="dlgCancel"></button><button type="submit" class="res" id="dlgOk"></button></div>
     <div class="switch"><a href="#" id="dlgSwitch"></a></div>
   </form>
 </dialog>
@@ -143,7 +145,7 @@ function landing() {
   $('#app').innerHTML = `<div class="landing"><div class="emoji">🎁</div><h1>Hintly</h1>
     <p class="sub">${t('Save gifts from any store, share one link — friends reserve presents secretly, no app needed.',
       'Сохраняй подарки из любого магазина, делись одной ссылкой — друзья тайно бронируют, без приложения.')}</p>
-    <p><a class="btn res" style="display:inline-block;padding:14px 24px" href="${HINTLY.appStoreUrl}">${t('Get Hintly for iPhone','Скачать Hintly для iPhone')}</a></p>
+    <p><a class="btn res" style="display:inline-block;width:auto;padding:14px 24px" href="${HINTLY.appStoreUrl}">${t('Get Hintly for iPhone','Скачать Hintly для iPhone')}</a></p>
     <footer><a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></footer></div>`;
 }
 
@@ -211,7 +213,7 @@ function render() {
     const go = i.url ? `<a class="btn go" href="${esc(affiliate(i.url))}" target="_blank" rel="noopener sponsored">${t('View','Открыть')}</a>` : '';
     return `<div class="${cls}"><div class="pic" ${pic}>${i.image_url ? '' : '🎁'}${i.priority > 0 ? `<span class="want">♥ ${t('really wants','очень хочет')}</span>` : ''}</div>
       <div class="t">${esc(i.title)}</div>${i.reserved_by && !i.mine ? `<div class="by">🎁 ${t('Bringing it:','Дарит:')} ${esc(i.reserved_by)}</div>` : ''}${i.price != null ? `<div class="p">${money(i.price, i.currency)}</div>` : ''}
-      ${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}<div class="row">${go}${action}</div></div>`;
+      ${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}<div class="row">${action}${go}</div></div>`;
   }).join('');
   const used = [...new Set(items.map(i => i.url && ruleFor(i.url)).filter(Boolean))];
   const disclosure = used.map(r => t(r.disclosure_en, r.disclosure_ru)).filter(Boolean).map(d => `<div>${esc(d)}</div>`).join('');
