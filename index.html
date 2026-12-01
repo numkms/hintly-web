@@ -25,7 +25,8 @@ h1{font-size:28px;margin:10px 0 4px}
 .hint{background:#fff;border-radius:16px;padding:12px 14px;margin:0 0 18px;color:var(--muted);font-size:14px;text-align:center}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
 .item{background:var(--card);border-radius:18px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 3px 10px rgba(0,0,0,.04)}
-.item.reserved{opacity:.55}
+.item.reserved .pic{opacity:.5}
+.item.reserved .t,.item.reserved .p{color:var(--muted)}
 .item.mine{opacity:1;outline:2px solid var(--ok)}
 .pic{aspect-ratio:1;border-radius:14px;background:var(--soft) center/cover no-repeat;position:relative;display:flex;align-items:center;justify-content:center;font-size:36px}
 .want{position:absolute;top:6px;right:6px;background:var(--coral);color:#fff;border-radius:999px;font-size:12px;font-weight:800;padding:3px 8px}
@@ -46,19 +47,28 @@ dialog{border:0;border-radius:20px;padding:20px;width:min(92vw,360px)}
 dialog::backdrop{background:rgba(0,0,0,.35)}
 dialog input{width:100%;padding:12px;border-radius:12px;border:1px solid #ddd;font:16px inherit;margin:12px 0}
 .landing{text-align:center;padding:80px 0}
+.by{font-size:13px;font-weight:600;color:var(--ok)}
+.derr{color:#d93b30;font-size:13px;min-height:0}
+.derr:empty{display:none}
+.switch{text-align:center;margin-top:12px;font-size:14px}
+.switch a,.hint a{color:var(--coral);font-weight:600}
+dialog input{margin:8px 0}
 .landing h1{font-size:40px}
-@media (prefers-color-scheme:dark){:root{--soft:#1d171f;--ink:#f4eef6;--muted:#a99eae;--card:#2a222d}.hint,.badge,dialog{background:#2a222d;color:var(--ink)}.go{background:#3a3040;color:var(--ink)}dialog input{background:#1d171f;color:var(--ink);border-color:#444}}
+@media (prefers-color-scheme:dark){:root{--soft:#1d171f;--ink:#f4eef6;--muted:#a99eae;--card:#2a222d}.hint,.badge,dialog{background:#2a222d;color:var(--ink)}.go{background:#3a3040;color:var(--ink)}dialog input{background:#1d171f;color:var(--ink);border-color:#444}.dis{background:#3a3040;color:#8f8494}}
 </style>
 </head>
 <body>
 <main id="app"><div class="empty">Loading…</div></main>
 
 <dialog id="dlg">
-  <form method="dialog">
-    <b id="dlgTitle">Reserve this gift?</b>
-    <div class="sub" style="font-size:14px;margin-top:6px">Others will see it's taken. The list owner won't know who — it stays a surprise.</div>
-    <input id="nameInput" maxlength="40" placeholder="Your name (only you and other guests see it)" autocomplete="name" required>
-    <div class="row"><button value="cancel" class="go" formnovalidate>Cancel</button><button value="ok" class="res" id="dlgOk">Reserve</button></div>
+  <form id="dlgForm" novalidate>
+    <b id="dlgTitle"></b>
+    <div class="sub" id="dlgText" style="font-size:14px;margin-top:6px"></div>
+    <input id="nameInput" maxlength="40" autocomplete="nickname">
+    <input id="passInput" type="password" maxlength="64" autocomplete="current-password">
+    <div class="derr" id="dlgErr"></div>
+    <div class="row"><button type="button" class="go" id="dlgCancel"></button><button type="submit" class="res" id="dlgOk"></button></div>
+    <div class="switch"><a href="#" id="dlgSwitch"></a></div>
   </form>
 </dialog>
 
@@ -75,7 +85,10 @@ if (slug && params.get('o')) {
   history.replaceState(null, '', location.pathname + '?' + params.toString());
 }
 const ownerKey = slug ? localStorage['hintlyOwner:' + slug] || null : null;
-const token = localStorage.hintlyToken || (localStorage.hintlyToken = (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()).replace(/-/g,''));
+// Guest token per list (a password sign-in on another device restores it for this list only).
+const newToken = () => (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now() + String(Math.random()).slice(2)).replace(/-/g,'');
+const tokenKey = 'hintlyGuest:' + (slug || '');
+let token = localStorage[tokenKey] || (localStorage[tokenKey] = newToken());
 const t = (en, ru) => (navigator.language || 'en').startsWith('ru') ? ru : en;
 
 async function rpc(fn, body) {
@@ -136,15 +149,15 @@ function landing() {
 
 let data;
 const DEMO = params.get('demo') === '1';
-const demoData = () => ({list: {title: 'My 30th birthday', occasion: 'birthday', emoji: '🎂', owner_name: 'Anna', badge: true,
+const demoData = () => ({list: {title: 'My 30th birthday', occasion: 'birthday', emoji: '🎂', owner_name: 'Anna', badge: true, me: 'Kate', insider: true,
   event_date: new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10)},
   items: [
     {id: 'a', title: 'Instant film camera', price: 79, currency: 'USD', priority: 1, image_url: 'https://numkms.github.io/hintly-web/demo/camera.jpg', url: 'https://example.com', reserved: false},
-    {id: 'b', title: 'Wireless headphones', price: 199, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/headphones.jpg', url: 'https://example.com', reserved: true},
+    {id: 'b', title: 'Wireless headphones', price: 199, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/headphones.jpg', url: 'https://example.com', reserved: true, reserved_by: 'Max'},
     {id: 'c', title: 'Ceramic pour-over set', price: 42, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/coffee.jpg', url: 'https://example.com', reserved: false, mine: true},
     {id: 'd', title: 'Weekend trip voucher', price: 250, currency: 'USD', priority: 1, image_url: 'https://numkms.github.io/hintly-web/demo/trip.jpg', url: 'https://example.com', reserved: false},
     {id: 'e', title: 'Vinyl record', price: 29, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/vinyl.jpg', url: 'https://example.com', reserved: false},
-    {id: 'f', title: 'Linen bedding', price: 120, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/bedding.jpg', url: 'https://example.com', reserved: true}]});
+    {id: 'f', title: 'Linen bedding', price: 120, currency: 'USD', priority: 0, image_url: 'https://numkms.github.io/hintly-web/demo/bedding.jpg', url: 'https://example.com', reserved: true, reserved_by: 'Olga'}]});
 
 async function load() {
   if (DEMO) { data = demoData(); return render(); }
@@ -178,8 +191,14 @@ function render() {
       ? (L.hidden ? t('This is your wishlist. Reservations are hidden so the surprise stays a surprise 🤫',
                       'Это ваш вишлист. Брони скрыты, чтобы сюрприз остался сюрпризом 🤫')
                   : t('This is your wishlist — this is how friends see it.', 'Это ваш вишлист — так его видят друзья.'))
-      : t('Tap “Reserve” on the gift you\'ll bring. The owner won\'t see who reserved what.',
-          'Нажмите «Забронировать» на подарке, который подарите. Владелец не увидит, кто что выбрал.')}</div>`;
+      : L.insider
+      ? t(`Hi, ${esc(L.me || '')}! You reserved a gift, so you can see who's bringing what. The owner can't.`,
+          `Привет, ${esc(L.me || '')}! Вы забронировали подарок, поэтому видите, кто что дарит. Владелец этого не видит.`)
+      : L.me
+      ? t(`Hi, ${esc(L.me)}! Reserve a gift to see who's bringing what.`, `Привет, ${esc(L.me)}! Забронируйте подарок, чтобы видеть, кто что дарит.`)
+      : t('Tap “Reserve” on the gift you\'ll bring. The owner won\'t see who reserved what. Guests who reserved a gift see each other\'s names.',
+          'Нажмите «Забронировать» на подарке, который подарите. Владелец не увидит, кто что выбрал. Гости, которые забронировали подарок, видят имена друг друга.')
+        + ` <a href="#" onclick="openDialog('login', null);return false">${t('Already reserved here? Sign in','Уже бронировали здесь? Войти')}</a>`}</div>`;
   const cards = items.map(i => {
     const cls = i.mine ? 'item mine' : i.reserved ? 'item reserved' : 'item';
     const img = i.image_url ? encodeURI(i.image_url).replace(/['"()\\]/g, c => '%' + c.charCodeAt(0).toString(16)) : '';
@@ -191,7 +210,7 @@ function render() {
       : `<button class="res" onclick="reserve('${i.id}')">${t('Reserve','Забронировать')}</button>`;
     const go = i.url ? `<a class="btn go" href="${esc(affiliate(i.url))}" target="_blank" rel="noopener sponsored">${t('View','Открыть')}</a>` : '';
     return `<div class="${cls}"><div class="pic" ${pic}>${i.image_url ? '' : '🎁'}${i.priority > 0 ? `<span class="want">♥ ${t('really wants','очень хочет')}</span>` : ''}</div>
-      <div class="t">${esc(i.title)}</div>${i.price != null ? `<div class="p">${money(i.price, i.currency)}</div>` : ''}
+      <div class="t">${esc(i.title)}</div>${i.reserved_by && !i.mine ? `<div class="by">🎁 ${t('Bringing it:','Дарит:')} ${esc(i.reserved_by)}</div>` : ''}${i.price != null ? `<div class="p">${money(i.price, i.currency)}</div>` : ''}
       ${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}<div class="row">${go}${action}</div></div>`;
   }).join('');
   const used = [...new Set(items.map(i => i.url && ruleFor(i.url)).filter(Boolean))];
@@ -201,26 +220,86 @@ function render() {
     + (L.badge ? `<a class="badge" href="${HINTLY.appStoreUrl}">🎁 ${t('Make your own wishlist — Hintly','Сделай свой вишлист — Hintly')}</a>` : '');
 }
 
-function reserve(id) {
-  const dlg = $('#dlg');
-  $('#dlgTitle').textContent = t('Reserve this gift?','Забронировать подарок?');
-  $('#dlgOk').textContent = t('Reserve','Забронировать');
+// Reserve / sign-in dialog. First reservation in a list: name + new password.
+// The password lets the guest see other guests' names and come back from another device.
+let dlgMode = 'new', dlgItem = null;
+const ERR = {
+  name_required: () => t('Enter your name.', 'Введите имя.'),
+  password_short: () => t('Password must be at least 4 characters.', 'Пароль — минимум 4 символа.'),
+  name_taken: () => t('This name is already used in this list. Sign in, or add a surname.', 'Это имя уже занято в этом списке. Войдите или добавьте фамилию.'),
+  taken: () => t('Someone just reserved this one. Pick another gift 🙂', 'Кто-то только что забронировал этот подарок. Выберите другой 🙂'),
+  wrong: () => t('Wrong name or password.', 'Неверное имя или пароль.'),
+  too_many_attempts: () => t('Too many attempts. Try again in 15 minutes.', 'Слишком много попыток. Попробуйте через 15 минут.'),
+};
+function openDialog(mode, item) {
+  dlgMode = mode; if (item !== undefined) dlgItem = item;
+  const me = data?.list?.me;
+  const known = mode === 'new' && me;
+  $('#dlgTitle').textContent = mode === 'login' ? t('Sign in to this list', 'Вход в этот список') : t('Reserve this gift?', 'Забронировать подарок?');
+  $('#dlgText').textContent = mode === 'login'
+    ? t('Use the name and password you set when you reserved a gift here.', 'Введите имя и пароль, которые вы задали при бронировании.')
+    : known ? t(`You'll reserve it as ${me}. The list owner won't know.`, `Подарок будет забронирован на имя ${me}. Владелец списка не узнает.`)
+    : t('Others will see it\'s taken. Create a password: with it you\'ll see who else is bringing what, and can come back from another device. The owner won\'t see any names.',
+        'Остальные увидят, что подарок занят. Придумайте пароль: с ним вы увидите, кто что дарит, и сможете зайти с другого устройства. Владелец имён не увидит.');
+  $('#nameInput').style.display = known ? 'none' : '';
+  $('#passInput').style.display = known ? 'none' : '';
+  $('#nameInput').placeholder = t('Your name', 'Ваше имя');
+  $('#passInput').placeholder = mode === 'login' ? t('Password', 'Пароль') : t('Create a password (min. 4)', 'Придумайте пароль (от 4 символов)');
+  $('#passInput').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   $('#nameInput').value = localStorage.hintlyName || '';
-  dlg.onclose = async () => {
-    if (dlg.returnValue !== 'ok') return;
-    const name = $('#nameInput').value.trim();
-    if (!name) return;
-    localStorage.hintlyName = name;
-    try {
-      const ok = await rpc('reserve_item', {p_item: id, p_name: name, p_token: token});
-      if (!ok) alertMsg(t('Someone just reserved this one. Pick another gift 🙂', 'Кто-то только что забронировал этот подарок. Выберите другой 🙂'));
-    } catch { alertMsg(t('Something went wrong. Try again.', 'Что-то пошло не так. Попробуйте ещё раз.')); }
-    load();
-  };
-  dlg.showModal();
+  $('#passInput').value = '';
+  $('#dlgErr').textContent = '';
+  $('#dlgCancel').textContent = t('Cancel', 'Отмена');
+  $('#dlgOk').textContent = mode === 'login' ? t('Sign in', 'Войти') : t('Reserve', 'Забронировать');
+  const sw = $('#dlgSwitch');
+  sw.parentElement.style.display = known ? 'none' : '';
+  sw.textContent = mode === 'login' ? (dlgItem ? t('First time here? Reserve with a new password', 'Впервые здесь? Забронировать с новым паролем') : '')
+                                    : t('Already reserved here? Sign in', 'Уже бронировали здесь? Войти');
+  if (!sw.textContent) sw.parentElement.style.display = 'none';
+  const dlg = $('#dlg'); if (!dlg.open) dlg.showModal();
+  if (!known) setTimeout(() => ($('#nameInput').value ? $('#passInput') : $('#nameInput')).focus(), 50);
+}
+function reserve(id) {
+  if (DEMO) { const i = data.items.find(x => x.id === id); Object.assign(i, {reserved: true, mine: true}); return render(); }
+  openDialog('new', id);
 }
 
+$('#dlgCancel').onclick = () => $('#dlg').close();
+$('#dlgSwitch').onclick = e => { e.preventDefault(); openDialog(dlgMode === 'login' ? 'new' : 'login'); };
+$('#dlgForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('#nameInput').value.trim(), password = $('#passInput').value;
+  const btn = $('#dlgOk'); btn.disabled = true;
+  try {
+    if (dlgMode === 'login') {
+      const r = await rpc('guest_login', {p_slug: slug, p_name: name, p_password: password});
+      if (!r.ok) { $('#dlgErr').textContent = (ERR[r.error] || ERR.wrong)(); return; }
+      token = localStorage[tokenKey] = r.token;
+      localStorage.hintlyName = r.name;
+      if (dlgItem) {                                  // signed in from "Reserve" → finish the reservation
+        const rr = await rpc('reserve_item', {p_item: dlgItem, p_name: r.name, p_token: token});
+        if (!rr.ok) alertMsg((ERR[rr.error] || (() => t('Something went wrong. Try again.', 'Что-то пошло не так. Попробуйте ещё раз.')))());
+      }
+    } else {
+      if (!data.list.me) {
+        if (!name) { $('#dlgErr').textContent = ERR.name_required(); return; }
+        if (password.length < 4) { $('#dlgErr').textContent = ERR.password_short(); return; }
+      }
+      const r = await rpc('reserve_item', {p_item: dlgItem, p_name: name, p_token: token, p_password: password || null});
+      if (!r.ok) {
+        if (r.error === 'taken') { $('#dlg').close(); alertMsg(ERR.taken()); load(); return; }
+        $('#dlgErr').textContent = (ERR[r.error] || (() => t('Something went wrong. Try again.', 'Что-то пошло не так. Попробуйте ещё раз.')))();
+        return;
+      }
+      localStorage.hintlyName = r.name;
+    }
+    $('#dlg').close(); dlgItem = null; load();
+  } catch { $('#dlgErr').textContent = t('Something went wrong. Try again.', 'Что-то пошло не так. Попробуйте ещё раз.'); }
+  finally { btn.disabled = false; }
+};
+
 async function undo(id) {
+  if (DEMO) { const i = data.items.find(x => x.id === id); Object.assign(i, {reserved: false, mine: false}); return render(); }
   try { await rpc('unreserve_item', {p_item: id, p_token: token}); } catch {}
   load();
 }
