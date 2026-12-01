@@ -88,6 +88,17 @@ async function rpc(fn, body) {
   return r.json();
 }
 
+// Remote config (Supabase table app_config) overrides config.js, so affiliate tags change without a deploy.
+async function loadRemoteConfig() {
+  try {
+    const r = await fetch(`${HINTLY.supabaseUrl}/rest/v1/app_config?select=key,value`,
+      {headers: {'apikey': HINTLY.anonKey, 'Authorization': `Bearer ${HINTLY.anonKey}`}});
+    if (!r.ok) return;
+    const cfg = Object.fromEntries((await r.json()).map(x => [x.key, x.value]));
+    if (cfg.amazon_tag) HINTLY.amazonTag = cfg.amazon_tag;
+  } catch {}
+}
+
 function affiliate(url) {
   try {
     const u = new URL(url);
@@ -136,7 +147,10 @@ async function load() {
   if (DEMO) { data = demoData(); return render(); }
   if (!slug) return landing();
   try {
-    data = await rpc('get_public_list', {p_slug: slug, p_token: token, p_owner_key: ownerKey});
+    const [d] = await Promise.all([
+      rpc('get_public_list', {p_slug: slug, p_token: token, p_owner_key: ownerKey}),
+      loadRemoteConfig()]);
+    data = d;
   } catch (e) {
     $('#app').innerHTML = `<div class="err">${t("Couldn't load the wishlist. Check your connection and try again.", 'Не удалось загрузить вишлист. Проверьте интернет и попробуйте ещё раз.')}</div>`;
     return;
